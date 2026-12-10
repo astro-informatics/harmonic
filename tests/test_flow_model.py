@@ -303,3 +303,12 @@ def test_model_serialization(model):
         + ", not equal to "
         + str(model.predict(test))
     )
+
+
+def test_standardize_uses_std_1D():
+    # 1D standardisation must divide by the std, not sqrt(std).
+    X = jax.random.normal(jax.random.PRNGKey(0), (2000, 1)) * 10.0 + 5.0
+    model = md.RQSplineModel(1, n_layers=2, n_bins=8, standardize=True)
+    model.fit(X, epochs=1)
+    assert float(model.pre_amp[0]) == pytest.approx(float(jnp.std(X, ddof=1)), rel=1e-5)
+    assert float(model.pre_amp[0]) == pytest.approx(10.0, rel=0.1)
