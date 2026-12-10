@@ -430,7 +430,7 @@ cdef KernelDensityEstimate_loop_round_and_search(long index, long i_dim,
     if i_dim >= 0:
         for iter_i_dim in range(-1,2):
             KernelDensityEstimate_loop_round_and_search(
-                index+iter_i_dim*ngrid**(i_dim), i_dim-1, ngrid, ndim, grid, 
+                index+iter_i_dim*<long>(ngrid**i_dim), i_dim-1, ngrid, ndim, grid, 
                                   samples, x, inv_scales, radius_squared, count)
     else:
         KernelDensityEstimate_search_in_pixel(index, grid, samples, x, 
