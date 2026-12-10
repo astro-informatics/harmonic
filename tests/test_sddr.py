@@ -201,3 +201,19 @@ def test_flow_bootstrap_keys_differ(monkeypatch):
         log_prior=0., value=np.zeros(2), nbootstraps=3, seed=0)
     assert len(keys) == 3
     assert len({k.tobytes() for k in keys}) == 3
+
+def test_lowercase_alias():
+    assert sddr.sddr is sddr.SDDR
+
+@pytest.mark.parametrize("proportion", [0., -0.1, 1.5])
+def test_bootstrap_proportion_validation(proportion):
+    sddr_instance = sddr.SDDR(mdc.HistogramModel(1, nbins=10), np.random.normal(size=100))
+    with pytest.raises(ValueError):
+        sddr_instance.log_bayes_factor(log_prior=0., value=0., bootstrap_proportion=proportion)
+
+def test_int_value():
+    training_samples = np.random.normal(size=1000)
+    sddr_instance = sddr.SDDR(mdc.HistogramModel(1, nbins=20), training_samples)
+    log_bf_int, _ = sddr_instance.log_bayes_factor(log_prior=0., value=0, bootstrap=False)
+    log_bf_float, _ = sddr_instance.log_bayes_factor(log_prior=0., value=0., bootstrap=False)
+    assert log_bf_int == pytest.approx(log_bf_float)

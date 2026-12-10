@@ -175,10 +175,8 @@ class FlowModel(mda.Model):
             # self.pre_offset = jnp.min(X, axis = 0) #maxmin
             self.pre_offset = jnp.mean(X, axis=0)
             # self.pre_amp = (jnp.max(X, axis=0) - self.pre_offset)
-            if X.shape[1] > 1:
-                self.pre_amp = jnp.sqrt(jnp.diag(jnp.cov(X.T)))
-            else:
-                self.pre_amp = jnp.sqrt(jnp.std(X, axis=0))
+            # Per-dimension sample std (ddof=1 matches the old sqrt(diag(cov)) for ndim > 1).
+            self.pre_amp = jnp.std(X, axis=0, ddof=1)
 
             X = (X - self.pre_offset) / self.pre_amp
 

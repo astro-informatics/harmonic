@@ -1,4 +1,5 @@
 import numpy as np
+import numpy.typing as npt
 import jax
 from tqdm import tqdm
 from copy import deepcopy
@@ -6,9 +7,19 @@ from harmonic import model_abstract as mda
 from harmonic import model as md
 import warnings
 
-class sddr:
-    """Class to compute the Bayes factor between two models with the Savage-Dicky density ratio.
-       
+class SDDR:
+    """Class to compute the Bayes factor between two nested models with the Savage-Dickey density ratio.
+
+    For a nested model obtained by fixing parameters :math:`\\theta = \\theta_0` in an extended model,
+    the SDDR gives the Bayes factor of the nested over the extended model,
+
+    .. math::
+        B_{\\rm nested/extended} = \\frac{p(\\theta_0 | d)}{\\pi(\\theta_0)},
+
+    where :math:`p(\\theta | d)` and :math:`\\pi(\\theta)` are the marginal posterior and marginal
+    prior of the extended model over the nested parameters. The marginal posterior density is
+    estimated by fitting ``model`` to the marginalised posterior samples.
+
     Args:
         model (Model): An instance of a posterior model class that has not been fitted.
         samples (np.ndarray): The marginalised samples to use for the Bayes factor computation with the SDDR.
@@ -16,7 +27,7 @@ class sddr:
             and ndim is the number of dimensions of the model.
     """
     
-    def __init__(self, model: mda.Model, samples: np.ndarray[tuple[np.float64, np.float64]]):
+    def __init__(self, model: mda.Model, samples: npt.NDArray[np.float64]):
         self.model = model
         self.samples = samples
 
@@ -50,17 +61,18 @@ class sddr:
      
     def log_bayes_factor(self, 
                          log_prior: float, 
-                         value: float | np.ndarray[tuple[np.float64]], 
+                         value: float | npt.NDArray[np.float64], 
                          bootstrap: bool = True,
                          nbootstraps: int = 10, 
                          bootstrap_proportion: float = 0.5, 
                          seed: int | None = None,
                          **kwargs) -> tuple:
-        """Compute the log SDDR for the given value and log prior.
+        """Compute the log Bayes factor of the nested over the extended model via the SDDR.
 
         Args:
-            log_prior (float): Log prior value.
-            value (float | np.ndarray): Value to compute the log Bayes factor via SDDR for.
+            log_prior (float): Log of the marginal prior density of the nested parameters,
+                evaluated at ``value``.
+            value (float | np.ndarray): Value of the nested parameters, shape (ndim,) or scalar.
             bootstrap (bool): Whether to use bootstrapping or not. 
                 Bootstrapping is used to obtain errors on the SDDR estimate.
                 Each bootstrapped sample is a random subset of the original samples.
@@ -73,11 +85,17 @@ class sddr:
             **kwargs: Additional arguments to pass to the model. For flow models a
                 ``key`` given here is split into one training key per bootstrap.
         Returns:
-            dict: Dictionary containing the log Bayes factor and its standard deviation.
+            tuple: (log Bayes factor, its standard deviation). The standard deviation is the
+                spread over bootstraps, or None when ``bootstrap`` is False.
+
+        Raises:
+            ValueError: If ``bootstrap_proportion`` is not in (0, 1].
         """
         
-        if isinstance(value, float):
-            value = np.asarray(value)
+        if not 0 < bootstrap_proportion <= 1:
+            raise ValueError("bootstrap_proportion must be in (0, 1].")
+
+        value = np.asarray(value, dtype=float)
 
         rng = np.random.default_rng(seed)
         self.log_bf_bootstrapped = None
@@ -123,17 +141,17 @@ class sddr:
     
     def bayes_factor(self,
                      prior: float,
-                     value: float | np.ndarray[tuple[np.float64]],
+                     value: float | npt.NDArray[np.float64],
                      bootstrap: bool = True,
                      nbootstraps: int = 10,
                      bootstrap_proportion: float = 0.5,
                      seed: int | None = None,
                      **kwargs) -> tuple:
-        """Compute the log SDDR for the given value and log prior.
+        """Compute the Bayes factor of the nested over the extended model via the SDDR.
 
         Args:
-            prior (float): Prior probability.
-            value (float | np.ndarray): Value to compute the Bayes factor via SDDR for.
+            prior (float): Marginal prior density of the nested parameters, evaluated at ``value``.
+            value (float | np.ndarray): Value of the nested parameters, shape (ndim,) or scalar.
             bootstrap (bool): Whether to use bootstrapping or not. 
                 Bootstrapping is used to obtain errors on the SDDR estimate.
                 Each bootstrapped sample is a random subset of the original samples.
@@ -144,8 +162,7 @@ class sddr:
             seed (int | None): Seed passed to log_bayes_factor.
             **kwargs: Additional arguments to pass to the model.
         Returns:
-            dict: Dictionary containing the Bayes factor and its standard deviation.
-                The Bayes factor is exp of the mean log Bayes factor and its std is
+            tuple: (Bayes factor, its standard deviation). The Bayes factor is exp of the mean log Bayes factor and its std is
                 propagated from the log-space std (bf * log_bf_std); None without
                 bootstrapping.
         """
@@ -157,4 +174,7 @@ class sddr:
         self.bf_std = None if self.log_bf_std is None else self.bf * self.log_bf_std
         
         return (self.bf, self.bf_std)
-            
+
+
+# Lower-case alias kept for backwards compatibility.
+sddr = SDDR
