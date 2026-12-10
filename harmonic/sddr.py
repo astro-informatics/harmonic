@@ -64,7 +64,7 @@ class SDDR:
                          value: float | npt.NDArray[np.float64], 
                          bootstrap: bool = True,
                          nbootstraps: int = 10, 
-                         bootstrap_proportion: float = 0.5, 
+                         bootstrap_proportion: float = 1.0, 
                          seed: int | None = None,
                          **kwargs) -> tuple:
         """Compute the log Bayes factor of the nested over the extended model via the SDDR.
@@ -78,8 +78,10 @@ class SDDR:
                 Each bootstrapped sample is a random subset of the original samples.
                 Those subsets are used to train independent models, which are then used to compute the SDDR.
             nbootstraps (int): Number of bootstraps to use.
-            bootstrap_proportion (float): Proportion of samples to use for
-                bootstrapping.
+            bootstrap_proportion (float): Size of each bootstrap resample (drawn with
+                replacement) as a fraction of the samples. 1.0 is the standard bootstrap;
+                smaller values train faster but overestimate the error, since each fit
+                sees fewer samples.
             seed (int | None): Seed for the bootstrap resampling and, for flow
                 models, the flow training keys. None gives a random seed.
             **kwargs: Additional arguments to pass to the model. For flow models a
@@ -144,7 +146,7 @@ class SDDR:
                      value: float | npt.NDArray[np.float64],
                      bootstrap: bool = True,
                      nbootstraps: int = 10,
-                     bootstrap_proportion: float = 0.5,
+                     bootstrap_proportion: float = 1.0,
                      seed: int | None = None,
                      **kwargs) -> tuple:
         """Compute the Bayes factor of the nested over the extended model via the SDDR.
@@ -157,8 +159,10 @@ class SDDR:
                 Each bootstrapped sample is a random subset of the original samples.
                 Those subsets are used to train independent models, which are then used to compute the SDDR.
             nbootstraps (int): Number of bootstraps to use.
-            bootstrap_proportion (float): Proportion of samples to use for
-                bootstrapping.
+            bootstrap_proportion (float): Size of each bootstrap resample (drawn with
+                replacement) as a fraction of the samples. 1.0 is the standard bootstrap;
+                smaller values train faster but overestimate the error, since each fit
+                sees fewer samples.
             seed (int | None): Seed passed to log_bayes_factor.
             **kwargs: Additional arguments to pass to the model.
         Returns:
