@@ -1,7 +1,9 @@
 import numpy as np
+import jax
 from tqdm import tqdm
 from copy import deepcopy
 from harmonic import model_abstract as mda
+from harmonic import model as md
 import warnings
 
 class sddr:
@@ -52,6 +54,7 @@ class sddr:
                          bootstrap: bool = True,
                          nbootstraps: int = 10, 
                          bootstrap_proportion: float = 0.5, 
+                         seed: int | None = None,
                          **kwargs) -> tuple:
         """Compute the log SDDR for the given value and log prior.
 
@@ -65,24 +68,41 @@ class sddr:
             nbootstraps (int): Number of bootstraps to use.
             bootstrap_proportion (float): Proportion of samples to use for
                 bootstrapping.
-            **kwargs: Additional arguments to pass to the model.
+            seed (int | None): Seed for the bootstrap resampling and, for flow
+                models, the flow training keys. None gives a random seed.
+            **kwargs: Additional arguments to pass to the model. For flow models a
+                ``key`` given here is split into one training key per bootstrap.
         Returns:
             dict: Dictionary containing the log Bayes factor and its standard deviation.
         """
         
         if isinstance(value, float):
             value = np.asarray(value)
+
+        rng = np.random.default_rng(seed)
+        self.log_bf_bootstrapped = None
+
+        # Flow fits default to a fixed PRNG key; give every fit its own key so the
+        # bootstrap spread includes flow-training noise, not only data resampling.
+        nfits = nbootstraps if bootstrap else 1
+        fit_kwargs = [dict(kwargs) for _ in range(nfits)]
+        if isinstance(self.model, md.FlowModel):
+            key = kwargs.get("key")
+            if key is None:
+                key = jax.random.PRNGKey(rng.integers(2**31))
+            for fk, k in zip(fit_kwargs, jax.random.split(key, nfits)):
+                fk["key"] = k
         
         if bootstrap:
             self.log_bf_bootstrapped = np.zeros(nbootstraps)
             for i in tqdm(range(nbootstraps), desc="Bootstrapping: "):
-                bootstrapped_indices = np.random.choice(
+                bootstrapped_indices = rng.choice(
                     self.nsamples,
                     int(self.nsamples * bootstrap_proportion),
                 )
                 bootstrapped_samples = self.samples[bootstrapped_indices, :]
                 sddr_model = deepcopy(self.model)
-                sddr_model.fit(X = bootstrapped_samples, **kwargs)
+                sddr_model.fit(X = bootstrapped_samples, **fit_kwargs[i])
                  
                 marginal_post_log_prob = sddr_model.predict(value)
                 
@@ -94,7 +114,7 @@ class sddr:
             self.log_bf_std = self.log_bf_bootstrapped.std()
         else:
             sddr_model = deepcopy(self.model)
-            sddr_model.fit(self.samples, **kwargs)
+            sddr_model.fit(self.samples, **fit_kwargs[0])
             self.log_bf = sddr_model.predict(value) - log_prior
             self.log_bf_std = None
             del sddr_model
@@ -107,6 +127,7 @@ class sddr:
                      bootstrap: bool = True,
                      nbootstraps: int = 10,
                      bootstrap_proportion: float = 0.5,
+                     seed: int | None = None,
                      **kwargs) -> tuple:
         """Compute the log SDDR for the given value and log prior.
 
@@ -120,15 +141,20 @@ class sddr:
             nbootstraps (int): Number of bootstraps to use.
             bootstrap_proportion (float): Proportion of samples to use for
                 bootstrapping.
+            seed (int | None): Seed passed to log_bayes_factor.
             **kwargs: Additional arguments to pass to the model.
         Returns:
             dict: Dictionary containing the Bayes factor and its standard deviation.
+                The Bayes factor is exp of the mean log Bayes factor and its std is
+                propagated from the log-space std (bf * log_bf_std); None without
+                bootstrapping.
         """
         
-        _ = self.log_bayes_factor(np.log(prior), value, bootstrap, nbootstraps, bootstrap_proportion, **kwargs)
+        _ = self.log_bayes_factor(np.log(prior), value, bootstrap, nbootstraps, bootstrap_proportion, seed, **kwargs)
         
         self.bf = np.exp(self.log_bf)
-        self.bf_std = np.exp(self.log_bf_bootstrapped).std()
+        # First-order propagation keeps bf and bf_std describing the same estimator.
+        self.bf_std = None if self.log_bf_std is None else self.bf * self.log_bf_std
         
         return (self.bf, self.bf_std)
             

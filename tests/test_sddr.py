@@ -163,3 +163,41 @@ def test_log_bayes_factor_no_bootstrap():
     
     assert log_bf == pytest.approx(truth, abs=0.2 * np.abs(truth))
     assert log_bf_std is None
+def test_bayes_factor_no_bootstrap():
+    training_samples = np.random.normal(size=(1000, 2))
+    sddr_instance = sddr.sddr(mdc.HistogramModel(2, nbins=20), training_samples)
+    # A bootstrapped run first, so a stale std would show up below.
+    sddr_instance.bayes_factor(prior=1.0, value=np.zeros(2), nbootstraps=2)
+    bf, bf_std = sddr_instance.bayes_factor(prior=1.0, value=np.zeros(2),
+                                            bootstrap=False)
+    assert bf == pytest.approx(np.exp(sddr_instance.log_bf))
+    assert bf_std is None
+    assert sddr_instance.log_bf_bootstrapped is None
+
+def test_bayes_factor_std_from_log_std():
+    training_samples = np.random.normal(size=(1000, 2))
+    sddr_instance = sddr.sddr(mdc.HistogramModel(2, nbins=20), training_samples)
+    bf, bf_std = sddr_instance.bayes_factor(prior=1.0, value=np.zeros(2),
+                                            nbootstraps=5, seed=0)
+    assert bf == pytest.approx(np.exp(sddr_instance.log_bf_bootstrapped.mean()))
+    assert bf_std == pytest.approx(bf * sddr_instance.log_bf_bootstrapped.std())
+
+def test_bootstrap_seed_reproducible():
+    training_samples = np.random.normal(size=(1000, 2))
+    runs = [sddr.sddr(mdc.HistogramModel(2, nbins=20), training_samples)
+            .log_bayes_factor(log_prior=0., value=np.zeros(2), nbootstraps=5, seed=1)
+            for _ in range(2)]
+    assert runs[0] == runs[1]
+
+def test_flow_bootstrap_keys_differ(monkeypatch):
+    keys = []
+    def fake_fit(self, X, key=None, **kwargs):
+        keys.append(np.asarray(key))
+        self.fitted = True
+    monkeypatch.setattr(md.RQSplineModel, "fit", fake_fit)
+    monkeypatch.setattr(md.RQSplineModel, "predict", lambda self, x: 0.)
+    model = md.RQSplineModel(2, standardize=True, temperature=1.0)
+    sddr.sddr(model, np.random.normal(size=(100, 2))).log_bayes_factor(
+        log_prior=0., value=np.zeros(2), nbootstraps=3, seed=0)
+    assert len(keys) == 3
+    assert len({k.tobytes() for k in keys}) == 3
